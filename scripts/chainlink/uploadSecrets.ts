@@ -56,7 +56,7 @@ async function main() {
 
     console.log("Uploading secrets to DON...");
     const slotId = 0;
-    const minutesExpiry = 1440;
+    const minutesExpiry = 4320;
     const uploadResult = await secretsManager.uploadEncryptedSecretsToDON({
         encryptedSecretsHexstring: encryptedSecretsObj.encryptedSecrets,
         gatewayUrls: [
