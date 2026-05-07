@@ -16,13 +16,17 @@ interface AutomationCompatibleInterface {
 
 /// @title Automated Flight Delay Insurance
 /// @notice Parametric flight insurance powered by Chainlink Functions & Automation
-/// @dev LPs use a share-based model. Profits/losses are not tracked separately.
+/// @dev Each purchased policy is minted as a non-transferable ERC-721 token.
+///      LPs use a share-based model. Profits/losses are not tracked separately.
 ///      They are reflected in share value automatically.
 contract FlightDelayInsurance is
     FunctionsClient,
     AutomationCompatibleInterface
 {
     using FunctionsRequest for FunctionsRequest.Request;
+
+    error SoulboundToken();
+    error PolicyTokenDoesNotExist();
 
     enum PlatformFeeMode {
         Percentage,
@@ -49,7 +53,6 @@ contract FlightDelayInsurance is
     }
 
     struct Policy {
-        address holder;
         bytes32 riskKey;
         uint256 premium;
         uint256 payoutAmount;
@@ -64,6 +67,10 @@ contract FlightDelayInsurance is
     address public owner;
     uint256 public nextPolicyId;
     FlightInsurancePayoutHelper public payoutHelper;
+    string public policyTokenBaseURI;
+
+    string private constant _POLICY_TOKEN_NAME = "Insureth Flight Policy";
+    string private constant _POLICY_TOKEN_SYMBOL = "IFP";
 
     uint256 public minPurchaseLeadTime = 1 hours;
     uint256 public maxPurchaseLeadTime = 30 days;
@@ -101,6 +108,28 @@ contract FlightDelayInsurance is
     mapping(bytes32 => FlightRisk) public risks;
     mapping(uint256 => Policy) public policies;
     mapping(bytes32 => uint256[]) public riskPolicies;
+
+    // --- Policy NFT State ---
+    mapping(uint256 => address) private _policyTokenOwners;
+    mapping(address => uint256) private _policyTokenBalances;
+    mapping(uint256 => string) private _policyTokenUris;
+
+    event Transfer(
+        address indexed from,
+        address indexed to,
+        uint256 indexed tokenId
+    );
+    event Approval(
+        address indexed owner,
+        address indexed approved,
+        uint256 indexed tokenId
+    );
+    event ApprovalForAll(
+        address indexed owner,
+        address indexed operator,
+        bool approved
+    );
+    event PolicyTokenURISet(uint256 indexed tokenId, string tokenUri);
 
     event PolicyPurchased(
         uint256 indexed policyId,
@@ -299,6 +328,21 @@ contract FlightDelayInsurance is
         useSecrets = _use;
     }
 
+    function setPolicyTokenBaseURI(
+        string memory newBaseURI
+    ) external onlyOwner {
+        policyTokenBaseURI = newBaseURI;
+    }
+
+    function setPolicyTokenURI(
+        uint256 tokenId,
+        string memory newTokenURI
+    ) external onlyOwner {
+        _requireMinted(tokenId);
+        _policyTokenUris[tokenId] = newTokenURI;
+        emit PolicyTokenURISet(tokenId, newTokenURI);
+    }
+
     function resetOracleRequest(bytes32 riskKey) external onlyOwner {
         FlightRisk storage risk = risks[riskKey];
         require(risk.exists, "Risk not found");
@@ -373,7 +417,6 @@ contract FlightDelayInsurance is
         totalReservedLiquidity += maxPayout;
 
         policies[nextPolicyId] = Policy({
-            holder: msg.sender,
             riskKey: riskKey,
             premium: netPremium,
             payoutAmount: 0,
@@ -381,6 +424,7 @@ contract FlightDelayInsurance is
             claimed: false
         });
 
+        _mintPolicyToken(msg.sender, nextPolicyId);
         riskPolicies[riskKey].push(nextPolicyId);
 
         emit PolicyPurchased(
@@ -670,12 +714,15 @@ contract FlightDelayInsurance is
                 policy.active = false;
 
                 if (payout > 0) {
+                    address policyOwner = ownerOf(pId);
+
                     require(
                         address(this).balance >= payout,
                         "Insufficient contract balance for payout"
                     );
-                    payable(policy.holder).transfer(payout);
-                    emit AutoPayoutTriggered(pId, policy.holder, payout);
+
+                    payable(policyOwner).transfer(payout);
+                    emit AutoPayoutTriggered(pId, policyOwner, payout);
                 }
             }
         }
@@ -831,7 +878,95 @@ contract FlightDelayInsurance is
     }
 
     // ==========================================
-    // LOCAL TESTING ONLY — REMOVE BEFORE MAINNET
+    // POLICY NFT (SOULBOUND ERC-721)
+    // ==========================================
+
+    function name() external pure returns (string memory) {
+        return _POLICY_TOKEN_NAME;
+    }
+
+    function symbol() external pure returns (string memory) {
+        return _POLICY_TOKEN_SYMBOL;
+    }
+
+    function supportsInterface(
+        bytes4 interfaceId
+    ) external pure returns (bool) {
+        return
+            interfaceId == 0x01ffc9a7 || // ERC165
+            interfaceId == 0x80ac58cd || // ERC721
+            interfaceId == 0x5b5e139f; // ERC721Metadata
+    }
+
+    function balanceOf(address tokenOwner) external view returns (uint256) {
+        require(tokenOwner != address(0), "Zero address");
+        return _policyTokenBalances[tokenOwner];
+    }
+
+    function ownerOf(uint256 tokenId) public view returns (address) {
+        address tokenOwner = _policyTokenOwners[tokenId];
+        require(tokenOwner != address(0), "Policy token does not exist");
+        return tokenOwner;
+    }
+
+    function tokenURI(
+        uint256 tokenId
+    ) external view returns (string memory) {
+        _requireMinted(tokenId);
+
+        if (bytes(_policyTokenUris[tokenId]).length > 0) {
+            return _policyTokenUris[tokenId];
+        }
+
+        if (bytes(policyTokenBaseURI).length == 0) {
+            return string(abi.encodePacked("policy://", _uintToString(tokenId)));
+        }
+
+        return
+            string(
+                abi.encodePacked(policyTokenBaseURI, _uintToString(tokenId))
+            );
+    }
+
+    function approve(address, uint256) external pure {
+        revert SoulboundToken();
+    }
+
+    function setApprovalForAll(address, bool) external pure {
+        revert SoulboundToken();
+    }
+
+    function getApproved(uint256 tokenId) external view returns (address) {
+        _requireMinted(tokenId);
+        return address(0);
+    }
+
+    function isApprovedForAll(
+        address,
+        address
+    ) external pure returns (bool) {
+        return false;
+    }
+
+    function transferFrom(address, address, uint256) external pure {
+        revert SoulboundToken();
+    }
+
+    function safeTransferFrom(address, address, uint256) external pure {
+        revert SoulboundToken();
+    }
+
+    function safeTransferFrom(
+        address,
+        address,
+        uint256,
+        bytes calldata
+    ) external pure {
+        revert SoulboundToken();
+    }
+
+    // ==========================================
+    // LOCAL TESTING ONLY - REMOVE BEFORE MAINNET
     // ==========================================
 
     function simulateFlightResult(
@@ -858,5 +993,45 @@ contract FlightDelayInsurance is
     receive() external payable {
         totalFreeLiquidity += msg.value;
         emit PoolDonation(msg.sender, msg.value);
+    }
+
+    function _mintPolicyToken(address to, uint256 tokenId) internal {
+        require(to != address(0), "Zero address");
+        require(_policyTokenOwners[tokenId] == address(0), "Policy token exists");
+
+        _policyTokenOwners[tokenId] = to;
+        _policyTokenBalances[to] += 1;
+
+        emit Transfer(address(0), to, tokenId);
+    }
+
+    function _requireMinted(uint256 tokenId) internal view {
+        if (_policyTokenOwners[tokenId] == address(0)) {
+            revert PolicyTokenDoesNotExist();
+        }
+    }
+
+    function _uintToString(
+        uint256 value
+    ) internal pure returns (string memory) {
+        if (value == 0) {
+            return "0";
+        }
+
+        uint256 temp = value;
+        uint256 digits;
+        while (temp != 0) {
+            digits++;
+            temp /= 10;
+        }
+
+        bytes memory buffer = new bytes(digits);
+        while (value != 0) {
+            digits -= 1;
+            buffer[digits] = bytes1(uint8(48 + uint256(value % 10)));
+            value /= 10;
+        }
+
+        return string(buffer);
     }
 }

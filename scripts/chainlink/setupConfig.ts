@@ -6,7 +6,7 @@ async function main() {
     const { ethers } = await network.connect();
 
     // 1. This is your newly deployed contract address!
-    const contractAddress = "0xCCf5FfDEC8Bf38F7390C13Dd21DA13F7e16Cf583";
+    const contractAddress = "0x5F3d4990Bc5690d07d9d6725f7F80A2D29654948";
 
     // 2. Enter your Chainlink Subscription ID here (You must get this from functions.chain.link)
     const subscriptionId = 6492; // <--- UPDATE THIS TO YOUR SUBSCRIPTION ID!

@@ -15,7 +15,7 @@ import { network } from "hardhat";
 async function main() {
   const { ethers } = await network.connect();
 
-  const contractAddress = "0x4A679253410272dd5232B3Ff7cF5dbB88f295319";
+  const contractAddress = "0x5F3d4990Bc5690d07d9d6725f7F80A2D29654948";
   const contract = await ethers.getContractAt("FlightDelayInsurance", contractAddress);
 
   // --- CONFIG: Change these to match your test policy ---

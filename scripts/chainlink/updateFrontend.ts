@@ -4,8 +4,7 @@ import * as path from 'path';
 const CONTRACT_ARTIFACT_PATH = 'artifacts/contracts/flight-insurance.sol/FlightDelayInsurance.json';
 const CLIENT_PORTAL_CONSTANTS_PATH = '../insureth-frontend/frontend/projects/client-portal/src/app/features/insurance/flight-insurance/constants/flight-insurance-contract.constants.ts';
 const BACKOFFICE_CONSTANTS_PATH = '../insureth-frontend/frontend/projects/back-office/src/app/features/contract-admin/flight-insurance-admin.constants.ts';
-
-const NEW_ADDRESS = '0xB71C7B86CDb44824aD7242Ac6ef058067d5fE09E';
+const NEW_ADDRESS = process.argv[2];
 
 function updateFile(filePath: string, abiConstantName: string) {
     const fullPath = path.resolve(filePath);
@@ -19,8 +18,13 @@ function updateFile(filePath: string, abiConstantName: string) {
 
     let content = fs.readFileSync(fullPath, 'utf8');
 
-    // Update Address
-    content = content.replace(/export const FLIGHT_INSURANCE_CONTRACT_ADDRESS = '0x[a-fA-F0-9]{40}';/, `export const FLIGHT_INSURANCE_CONTRACT_ADDRESS = '${NEW_ADDRESS}';`);
+    // Update Address only when a new deployed address is provided.
+    if (NEW_ADDRESS) {
+        content = content.replace(
+            /export const FLIGHT_INSURANCE_CONTRACT_ADDRESS = '0x[a-fA-F0-9]{40}';/,
+            `export const FLIGHT_INSURANCE_CONTRACT_ADDRESS = '${NEW_ADDRESS}';`
+        );
+    }
 
     // Update ABI
     // Using a regex to replace everything between the start of the ABI array and its end.

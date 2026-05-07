@@ -14,7 +14,7 @@ async function main() {
     const { ethers } = await network.connect();
     const [signer] = await ethers.getSigners();
 
-    const contractAddress = "0xCCf5FfDEC8Bf38F7390C13Dd21DA13F7e16Cf583";
+    const contractAddress = "0x5F3d4990Bc5690d07d9d6725f7F80A2D29654948";
     const routerAddress = "0xb83E47C2bC239B3bf370bc41e1459A34b41238D0";
     const donId = "fun-ethereum-sepolia-1";
 
